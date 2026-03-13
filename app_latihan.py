@@ -1,1199 +1,2026 @@
-# ============================================================
-# SIMULASI SISTEM PAM AIR (WATER TANK)
-# Modul Praktikum 4 — Continuous Simulation
-# Pemodelan dan Simulasi (MODSIM) 2026
-# ============================================================
+import numpy as np
+
+from scipy.integrate import solve_ivp
 
 import streamlit as st
-import numpy as np
-import pandas as pd
+
 import plotly.graph_objects as go
-import plotly.express as px
+
 from plotly.subplots import make_subplots
-from scipy.integrate import solve_ivp
+
+import pandas as pd
+
 from dataclasses import dataclass, field
-from typing import Optional
+
+from typing import Dict, List, Tuple, Optional
+
 import math
 
-# ============================================================
+
+# ====================
+
 # 1. KONFIGURASI & SETUP
-# ============================================================
 
-st.set_page_config(
-    page_title="Simulasi Pam Air — MODSIM 2026",
-    page_icon="💧",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+# ====================
 
-# ── Custom CSS ──────────────────────────────────────────────
-st.markdown("""
-<style>
-    /* Google Font */
-    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-    html, body, [class*="css"] {
-        font-family: 'Inter', sans-serif;
-    }
-
-    /* ── SOFT BLUE MAIN BACKGROUND ── */
-    .stApp {
-        background: linear-gradient(135deg, #f0f4ff 0%, #e3f2fd 40%, #d6e8ff 70%, #e4f0ff 100%);
-        background-attachment: fixed;
-    }
-
-    /* Main content area */
-    .main .block-container {
-        background: transparent;
-    }
-
-    /* Streamlit default white areas override */
-    [data-testid="stAppViewContainer"] {
-        background: linear-gradient(135deg, #f0f4ff 0%, #e3f2fd 40%, #d6e8ff 70%, #e4f0ff 100%);
-        background-attachment: fixed;
-    }
-
-    [data-testid="stHeader"] {
-        background: rgba(240, 248, 255, 0.9) !important;
-        backdrop-filter: blur(8px);
-        border-bottom: 1px solid rgba(144, 202, 249, 0.4);
-    }
-
-    /* ── SOFT BLUE SIDEBAR ── */
-    section[data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #0d2b6b 0%, #1565c0 40%, #1976d2 70%, #1e88e5 100%);
-        color: white;
-    }
-    section[data-testid="stSidebar"] * { color: white !important; }
-    section[data-testid="stSidebar"] .stSlider > div > div { background: #90caf9; }
-    section[data-testid="stSidebar"] hr { border-color: rgba(255,255,255,0.25); }
-    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h2,
-    section[data-testid="stSidebar"] [data-testid="stMarkdownContainer"] h3 {
-        color: #e3f2fd !important;
-        font-weight: 700;
-    }
-
-    /* ── HERO HEADER — blue gradient ── */
-    .hero-box {
-        background: linear-gradient(135deg, #42a5f5 0%, #1e88e5 40%, #1565c0 80%, #1976d2 100%);
-        padding: 2rem 2.5rem;
-        border-radius: 20px;
-        color: white;
-        margin-bottom: 1.5rem;
-        box-shadow: 0 8px 40px rgba(21, 101, 192, 0.35);
-        border: 1px solid rgba(255, 255, 255, 0.2);
-    }
-    .hero-box h1 { color: white; font-size: 2rem; margin: 0 0 .4rem; }
-    .hero-box p  { color: rgba(255,255,255,0.88); margin: 0; font-size: 1rem; }
-
-    /* ── KPI METRIC CARDS — soft blue glass ── */
-    .metric-card {
-        background: rgba(255, 255, 255, 0.75);
-        border-radius: 16px;
-        padding: 1.2rem 1.4rem;
-        box-shadow: 0 4px 24px rgba(21, 101, 192, 0.12);
-        border-left: 4px solid #1e88e5;
-        margin-bottom: .6rem;
-        backdrop-filter: blur(8px);
-        border-top: 1px solid rgba(255, 255, 255, 0.6);
-    }
-    .metric-card .label { font-size: .78rem; color: #0d47a1; font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
-    .metric-card .value { font-size: 1.8rem; font-weight: 700; color: #0a1929; line-height: 1.2; }
-    .metric-card .unit  { font-size: .9rem; color: #1565c0; font-weight: 400; }
-    .metric-card.green  { border-left-color: #1e88e5; }
-    .metric-card.orange { border-left-color: #90caf9; }
-    .metric-card.red    { border-left-color: #1565c0; }
-
-    /* ── SECTION HEADERS ── */
-    .section-header {
-        display: flex; align-items: center; gap: .6rem;
-        font-size: 1.15rem; font-weight: 600; color: #0d47a1;
-        margin: 1.5rem 0 .8rem;
-        padding-bottom: .5rem;
-        border-bottom: 2px solid rgba(21, 101, 192, 0.25);
-    }
-
-    /* ── INFO / WARNING BOXES ── */
-    .info-box {
-        background: rgba(227, 242, 253, 0.7);
-        border: 1px solid rgba(66, 165, 245, 0.4);
-        border-radius: 12px;
-        padding: 1rem 1.2rem;
-        color: #0d47a1;
-        font-size: .9rem;
-        margin: .6rem 0;
-        backdrop-filter: blur(4px);
-    }
-    .warn-box {
-        background: rgba(255, 248, 225, 0.8);
-        border: 1px solid #bbdefb;
-        border-radius: 12px;
-        padding: 1rem 1.2rem;
-        color: #1a237e;
-        font-size: .9rem;
-        margin: .6rem 0;
-    }
-    .formula-box {
-        background: rgba(255, 255, 255, 0.65);
-        border: 1px solid rgba(66, 165, 245, 0.3);
-        border-radius: 12px;
-        padding: 1rem 1.4rem;
-        font-family: 'Courier New', monospace;
-        color: #0a1929;
-        font-size: .92rem;
-        margin: .8rem 0;
-        backdrop-filter: blur(6px);
-        box-shadow: 0 2px 12px rgba(21, 101, 192, 0.08);
-    }
-
-    /* ── TABS ── */
-    .stTabs [data-baseweb="tab-list"] {
-        gap: 8px;
-        background: rgba(255, 255, 255, 0.5);
-        border-radius: 12px;
-        padding: 4px;
-        backdrop-filter: blur(8px);
-    }
-    .stTabs [data-baseweb="tab"] {
-        background: rgba(227, 242, 253, 0.7);
-        border-radius: 8px 8px 0 0;
-        padding: 8px 20px;
-        font-weight: 500;
-        color: #0d47a1 !important;
-    }
-    .stTabs [aria-selected="true"] {
-        background: linear-gradient(135deg, #1e88e5, #1565c0) !important;
-        color: white !important;
-        box-shadow: 0 4px 12px rgba(21, 101, 192, 0.3);
-    }
-
-    /* ── STREAMLIT METRICS ── */
-    div[data-testid="stMetric"] {
-        background: rgba(255, 255, 255, 0.7);
-        border-radius: 14px;
-        padding: .8rem 1rem;
-        box-shadow: 0 2px 12px rgba(21, 101, 192, 0.1);
-        border: 1px solid rgba(66, 165, 245, 0.2);
-        backdrop-filter: blur(8px);
-    }
-    div[data-testid="stMetric"] label {
-        color: #1565c0 !important;
-        font-weight: 600 !important;
-    }
-
-    /* ── DATAFRAME ── */
-    .stDataFrame {
-        background: rgba(255, 255, 255, 0.7);
-        border-radius: 12px;
-        border: 1px solid rgba(66, 165, 245, 0.2);
-    }
-
-    /* ── EXPANDER ── */
-    .streamlit-expanderHeader {
-        background: rgba(227, 242, 253, 0.6) !important;
-        border-radius: 10px !important;
-        color: #0d47a1 !important;
-        font-weight: 600 !important;
-        border: 1px solid rgba(66, 165, 245, 0.3) !important;
-    }
-    .streamlit-expanderContent {
-        background: rgba(255, 255, 255, 0.6) !important;
-        border: 1px solid rgba(66, 165, 245, 0.2) !important;
-        border-top: none !important;
-        border-radius: 0 0 10px 10px !important;
-        backdrop-filter: blur(6px);
-    }
-
-    /* ── BUTTONS ── */
-    .stButton button, .stDownloadButton button {
-        background: linear-gradient(135deg, #1e88e5, #1565c0) !important;
-        color: white !important;
-        border: none !important;
-        border-radius: 10px !important;
-        font-weight: 600 !important;
-        box-shadow: 0 4px 15px rgba(21, 101, 192, 0.3) !important;
-        transition: all 0.2s ease !important;
-    }
-    .stButton button:hover, .stDownloadButton button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 6px 20px rgba(21, 101, 192, 0.4) !important;
-    }
-
-    /* ── SLIDERS & TOGGLES ── */
-    .stSlider [data-baseweb="slider"] [role="slider"] {
-        background: #1e88e5 !important;
-        border-color: #1565c0 !important;
-    }
-    .stSlider [data-baseweb="slider"] [data-testid="stThumbValue"] {
-        color: #0d47a1 !important;
-    }
-
-    /* ── MULTISELECT ── */
-    .stMultiSelect [data-baseweb="select"] {
-        background: rgba(255, 255, 255, 0.7) !important;
-        border-color: rgba(66, 165, 245, 0.4) !important;
-        border-radius: 10px !important;
-    }
-
-    /* ── FOOTER ── */
-    .footer-box {
-        text-align: center;
-        color: #1565c0;
-        font-size: .85rem;
-        padding: 1.2rem;
-        background: rgba(255, 255, 255, 0.5);
-        border-radius: 14px;
-        border: 1px solid rgba(66, 165, 245, 0.25);
-        backdrop-filter: blur(8px);
-        margin-top: 1rem;
-    }
-
-    /* Scrollbar styling */
-    ::-webkit-scrollbar { width: 6px; height: 6px; }
-    ::-webkit-scrollbar-track { background: #e3f2fd; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb { background: #90caf9; border-radius: 3px; }
-    ::-webkit-scrollbar-thumb:hover { background: #1e88e5; }
-
-    /* ── HORIZONTAL RULE ── */
-    hr { border-color: rgba(66, 165, 245, 0.25) !important; }
-</style>
-""", unsafe_allow_html=True)
-
-
-# ============================================================
-# 2. DATA CLASSES
-# ============================================================
 
 @dataclass
-class TankConfig:
-    """Konfigurasi parameter pam air silinder"""
-    # Dimensi tangki
-    radius: float = 1.0
-    height: float = 3.0
-    initial_level: float = 0.0
 
-    # Pipa inlet
-    inlet_diameter: float = 0.05
-    inlet_flow_rate: float = 0.002
-    inlet_active: bool = True
+class CookingConfig:
 
-    # Pipa outlet (hukum Torricelli)
-    outlet_diameter: float = 0.03
-    outlet_cd: float = 0.62
-    outlet_active: bool = True
+    """Konfigurasi parameter memasak"""
 
-    # Kebutuhan air
-    daily_demand_m3: float = 50.0
-    residents: int = 200
+    # Parameter bahan
 
-    # Simulasi
-    simulation_time: float = 120.0
-    dt: float = 0.5
+    rice_mass: float = 10.0          # kg
 
-    # Fisika
-    g: float = 9.81
+    water_mass: float = 15.0         # kg
 
-    @property
-    def area(self) -> float:
-        return math.pi * self.radius ** 2
+    pan_mass: float = 5.0           # kg
 
-    @property
-    def max_volume(self) -> float:
-        return self.area * self.height
+    
 
-    @property
-    def inlet_area(self) -> float:
-        return math.pi * (self.inlet_diameter / 2) ** 2
+    # Parameter termal
 
-    @property
-    def outlet_area(self) -> float:
-        return math.pi * (self.outlet_diameter / 2) ** 2
+    initial_temp: float = 25.0      # °C
 
+    target_temp: float = 100.0      # °C
 
-# ============================================================
-# 3. MODEL MATEMATIKA & SIMULASI
-# ============================================================
+    ambient_temp: float = 25.0      # °C
 
-class WaterTankSimulator:
-    """
-    Model ODE kontinyu untuk tangki air silinder.
+    boiling_temp: float = 100.0     # °C
 
-    Persamaan diferensial utama:
-        dh/dt = (Q_in - Q_out) / A_tank
+    
 
-    di mana:
-        Q_in  = laju aliran masuk (m³/s)
-        Q_out = Cd * A_out * sqrt(2 * g * h)   [Hukum Torricelli]
-        A_tank = π * r²
-    """
+    # Parameter proses
 
-    def __init__(self, config: TankConfig):
-        self.cfg = config
+    gelatinization_start: float = 60.0   # °C
 
-    def _ode(self, t: float, y: list,
-             inlet_on: bool, outlet_on: bool,
-             q_in_override: Optional[float] = None) -> list:
-        h = float(y[0])
-        cfg = self.cfg
-        h = max(0.0, min(h, cfg.height))
+    gelatinization_end: float = 80.0     # °C
 
-        if inlet_on:
-            q_in = q_in_override if q_in_override else cfg.inlet_flow_rate
+    gelatinization_time: float = 15.0    # menit
+
+    
+
+    # Parameter peralatan
+
+    burner_power: float = 3000.0    # Watt
+
+    pan_surface_area: float = 0.5   # m²
+
+    
+
+    # Koefisien fisik
+
+    Cp_water: float = 4186.0        # J/kg°C
+
+    Cp_rice: float = 2000.0         # J/kg°C
+
+    Cp_pan: float = 500.0           # J/kg°C
+
+    latent_heat_vaporization: float = 2260000.0  # J/kg
+
+    
+
+    # Koefisien transfer panas
+
+    heat_transfer_coeff: float = 50.0    # W/m²°C
+
+    ambient_loss_coeff: float = 10.0     # W/m²°C
+
+    heating_efficiency: float = 0.7      # efisiensi
+
+    
+
+    # Parameter simulasi
+
+    simulation_time: float = 60.0    # menit
+
+    time_step: float = 1.0          # detik
+
+    
+
+    # Atribut yang dihitung (bukan parameter input)
+
+    total_mass: float = field(init=False, default=None)
+
+    
+
+    def __post_init__(self):
+
+        """Validasi konfigurasi dan hitung atribut turunan"""
+
+        self.total_mass = self.rice_mass + self.water_mass
+
+        if self.water_mass / self.rice_mass < 1.0:
+
+            st.warning("Peringatan: Rasio air:beras terlalu rendah (< 1:1)")
+
+    
+
+    def copy(self):
+
+        """Buat salinan konfigurasi"""
+
+        # Hanya copy parameter input, bukan atribut yang dihitung
+
+        params = {k: v for k, v in self.__dict__.items() 
+
+                 if k not in ['total_mass']}
+
+        # Buat instance baru
+
+        new_config = CookingConfig(**params)
+
+        return new_config
+
+    
+
+    def update_parameter(self, parameter_name: str, value: float):
+
+        """Update satu parameter dan hitung ulang atribut turunan"""
+
+        if parameter_name in self.__annotations__:
+
+            setattr(self, parameter_name, value)
+
+            # Hitung ulang atribut turunan
+
+            self.__post_init__()
+
         else:
-            q_in = 0.0
 
-        if outlet_on and h > 1e-6:
-            q_out = cfg.outlet_cd * cfg.outlet_area * math.sqrt(2 * cfg.g * h)
-        else:
-            q_out = 0.0
+            raise ValueError(f"Parameter {parameter_name} tidak valid")
 
-        if h <= 0.0 and q_out > q_in:
-            q_out = 0.0
-        if h >= cfg.height and q_in > q_out:
-            q_in = 0.0
 
-        dh_dt = (q_in - q_out) / cfg.area
-        return [dh_dt]
+# ====================
 
-    def run(self, inlet_on: bool = True, outlet_on: bool = True,
-            q_in_override: Optional[float] = None) -> pd.DataFrame:
-        cfg = self.cfg
-        t_span = (0, cfg.simulation_time * 60)
-        t_eval = np.linspace(0, t_span[1], int(cfg.simulation_time / cfg.dt) + 1)
+# 2. MODEL FISIKA
 
-        sol = solve_ivp(
-            fun=lambda t, y: self._ode(t, y, inlet_on, outlet_on, q_in_override),
+# ====================
+
+
+class PhysicsModel:
+
+    """Model fisika untuk proses memasak"""
+
+    
+
+    def __init__(self, config: CookingConfig):
+
+        self.config = config
+
+    
+
+    def calculate_effective_heat_capacity(self) -> float:
+
+        """Hitung kapasitas panas efektif sistem"""
+
+        # Mass fractions
+
+        water_frac = self.config.water_mass / self.config.total_mass
+
+        rice_frac = self.config.rice_mass / self.config.total_mass
+
+        
+
+        # Heat capacity of mixture
+
+        Cp_mix = (water_frac * self.config.Cp_water + 
+
+                 rice_frac * self.config.Cp_rice)
+
+        
+
+        # Total heat capacity including pan
+
+        total_capacity = (self.config.total_mass * Cp_mix + 
+
+                         self.config.pan_mass * self.config.Cp_pan)
+
+        
+
+        return total_capacity
+
+    
+
+    def heat_input(self, temperature: float, water_content: float) -> float:
+
+        """Hitung input panas dari burner"""
+
+        if (temperature < self.config.target_temp and 
+
+            water_content > 0.1 * self.config.water_mass):
+
+            return self.config.burner_power * self.config.heating_efficiency
+
+        return 0.0
+
+    
+
+    def heat_loss(self, temperature: float) -> float:
+
+        """Hitung kehilangan panas ke lingkungan"""
+
+        delta_T = temperature - self.config.ambient_temp
+
+        return (self.config.ambient_loss_coeff * 
+
+                self.config.pan_surface_area * delta_T)
+
+    
+
+    def evaporation_rate(self, temperature: float) -> float:
+
+        """Hitung laju penguapan"""
+
+        if temperature >= self.config.boiling_temp:
+
+            # Evaporation increases with temperature above boiling
+
+            rate_base = 0.01  # kg/menit
+
+            temp_factor = (temperature - self.config.boiling_temp) / 10.0 + 1.0
+
+            return rate_base * temp_factor / 60.0  # konversi ke kg/detik
+
+        return 0.0
+
+    
+
+    def gelatinization_rate(self, temperature: float) -> float:
+
+        """Hitung laju gelatinisasi"""
+
+        if (temperature >= self.config.gelatinization_start and 
+
+            temperature <= self.config.gelatinization_end):
+
+            # Linear rate based on temperature
+
+            temp_range = self.config.gelatinization_end - self.config.gelatinization_start
+
+            return 0.1 * (temperature - self.config.gelatinization_start) / temp_range
+
+        return 0.0
+
+
+# ====================
+
+# 3. SISTEM PERSAMAAN DIFERENSIAL
+
+# ====================
+
+
+class DifferentialEquations:
+
+    """Sistem persamaan diferensial untuk simulasi kontinu"""
+
+    
+
+    def __init__(self, physics_model: PhysicsModel):
+
+        self.physics = physics_model
+
+        self.config = physics_model.config
+
+    
+
+    def system_equations(self, t: float, y: np.ndarray) -> np.ndarray:
+
+        """
+
+        Sistem persamaan diferensial:
+
+        y = [temperature, water_mass, gelatinization]
+
+        
+
+        Returns:
+
+        dy/dt = [dT/dt, dm/dt, dG/dt]
+
+        """
+
+        T, m_water, G = y
+
+        
+
+        # 1. Effective heat capacity
+
+        effective_cp = self.physics.calculate_effective_heat_capacity()
+
+        
+
+        # 2. Heat terms
+
+        Q_in = self.physics.heat_input(T, m_water)
+
+        Q_loss = self.physics.heat_loss(T)
+
+        
+
+        # 3. Evaporation
+
+        evap_rate = self.physics.evaporation_rate(T)
+
+        dm_dt = -evap_rate if m_water > 0 else 0.0
+
+        Q_evap = evap_rate * self.config.latent_heat_vaporization if m_water > 0 else 0.0
+
+        
+
+        # 4. Gelatinization
+
+        gel_rate = self.physics.gelatinization_rate(T)
+
+        dG_dt = gel_rate if G < 1.0 else 0.0
+
+        Q_gel = 100.0 * dG_dt  # Heat for chemical process
+
+        
+
+        # 5. Temperature change
+
+        net_heat = Q_in - Q_loss - Q_evap - Q_gel
+
+        dT_dt = net_heat / effective_cp if effective_cp > 0 else 0.0
+
+        
+
+        # Limit temperature change rate
+
+        dT_dt = np.clip(dT_dt, -0.5, 2.0)
+
+        
+
+        return np.array([dT_dt, dm_dt, dG_dt])
+
+    
+
+    def get_initial_conditions(self) -> np.ndarray:
+
+        """Kondisi awal sistem"""
+
+        return np.array([
+
+            self.config.initial_temp,      # temperature
+
+            self.config.water_mass,        # water mass
+
+            0.0                            # gelatinization progress
+
+        ])
+
+
+# ====================
+
+# 4. SIMULATOR UTAMA
+
+# ====================
+
+
+class RiceCookingSimulator:
+
+    """Simulator utama proses memasak nasi"""
+
+    
+
+    def __init__(self, config: CookingConfig):
+
+        self.config = config
+
+        self.physics = PhysicsModel(config)
+
+        self.equations = DifferentialEquations(self.physics)
+
+        
+
+        # Results storage
+
+        self.time_history = None
+
+        self.temperature_history = None
+
+        self.water_history = None
+
+        self.gelatinization_history = None
+
+        self.results = None
+
+    
+
+    def run_simulation(self) -> Dict:
+
+        """Jalankan simulasi"""
+
+        
+
+        # Setup time
+
+        t_span = (0, self.config.simulation_time * 60)  # Convert to seconds
+
+        t_eval = np.arange(0, self.config.simulation_time * 60, 
+
+                          self.config.time_step)
+
+        
+
+        # Initial conditions
+
+        y0 = self.equations.get_initial_conditions()
+
+        
+
+        # Solve ODE system
+
+        solution = solve_ivp(
+
+            fun=self.equations.system_equations,
+
             t_span=t_span,
-            y0=[cfg.initial_level],
+
+            y0=y0,
+
             t_eval=t_eval,
+
             method='RK45',
-            max_step=30,
-            rtol=1e-6, atol=1e-8
+
+            rtol=1e-6,
+
+            atol=1e-9,
+
+            dense_output=True
+
         )
 
-        t = sol.t / 60
-        h = np.clip(sol.y[0], 0, cfg.height)
-        V = h * cfg.area
-
-        q_ins, q_outs = [], []
-        for hi in h:
-            qi = (q_in_override or cfg.inlet_flow_rate) if inlet_on else 0.0
-            qo = cfg.outlet_cd * cfg.outlet_area * math.sqrt(2 * cfg.g * max(hi, 0)) if (outlet_on and hi > 1e-6) else 0.0
-            q_ins.append(qi * 1000)
-            q_outs.append(qo * 1000)
-
-        df = pd.DataFrame({
-            "Waktu (menit)": t,
-            "Ketinggian Air (m)": h,
-            "Volume Air (m³)": V,
-            "Volume Air (L)": V * 1000,
-            "Tingkat Pengisian (%)": h / cfg.height * 100,
-            "Q_in (L/s)": q_ins,
-            "Q_out (L/s)": q_outs,
-        })
-        return df
-
-    def time_to_full(self) -> Optional[float]:
-        df = self.run(inlet_on=True, outlet_on=False)
-        full = df[df["Ketinggian Air (m)"] >= self.cfg.height * 0.999]
-        if not full.empty:
-            return float(full["Waktu (menit)"].iloc[0])
-        return None
-
-    def time_to_empty(self) -> Optional[float]:
-        cfg = self.cfg
-        cfg_copy = TankConfig(
-            radius=cfg.radius, height=cfg.height, initial_level=cfg.height,
-            outlet_diameter=cfg.outlet_diameter, outlet_cd=cfg.outlet_cd,
-            inlet_flow_rate=cfg.inlet_flow_rate, simulation_time=cfg.simulation_time,
-        )
-        sim = WaterTankSimulator(cfg_copy)
-        df = sim.run(inlet_on=False, outlet_on=True)
-        empty = df[df["Ketinggian Air (m)"] <= cfg.height * 0.001]
-        if not empty.empty:
-            return float(empty["Waktu (menit)"].iloc[0])
-        return None
-
-
-# ============================================================
-# 4. VISUALISASI — SOFT PINK THEME
-# ============================================================
-
-# Pink-themed color palette
-COLORS = {
-    "blue":   "#1e88e5",
-    "cyan":   "#42a5f5",
-    "green":  "#1e88e5",
-    "red":    "#1565c0",
-    "orange": "#90caf9",
-    "purple": "#1976d2",
-    "gray":   "#f8bbd0",
-}
-
-# Chart background colors (blue-tinted)
-PLOT_BG  = "rgba(240, 248, 255, 0.85)"
-PAPER_BG = "rgba(255, 255, 255, 0.0)"
-GRID_COLOR = "rgba(66, 165, 245, 0.15)"
-
-
-def plot_height_profile(df: pd.DataFrame, title: str, h_max: float,
-                        show_qio: bool = True) -> go.Figure:
-    if show_qio:
-        fig = make_subplots(
-            rows=2, cols=1,
-            shared_xaxes=True,
-            subplot_titles=["Ketinggian Air vs Waktu", "Laju Aliran Q_in & Q_out"],
-            vertical_spacing=0.12,
-            row_heights=[0.65, 0.35],
-        )
-    else:
-        fig = make_subplots(rows=1, cols=1)
-
-    fig.add_trace(go.Scatter(
-        x=df["Waktu (menit)"],
-        y=df["Ketinggian Air (m)"],
-        fill='tozeroy',
-        fillcolor='rgba(30, 136, 229, 0.15)',
-        line=dict(color="#1e88e5", width=2.5),
-        name="Ketinggian Air",
-        hovertemplate="<b>t = %{x:.1f} menit</b><br>h = %{y:.3f} m<extra></extra>",
-    ), row=1, col=1)
-
-    fig.add_hline(
-        y=h_max, line_dash="dot",
-        line_color="#1565c0", line_width=1.5,
-        annotation_text=f"H_max = {h_max:.1f} m",
-        annotation_font_color="#1565c0",
-        row=1, col=1
-    )
-
-    if show_qio:
-        fig.add_trace(go.Scatter(
-            x=df["Waktu (menit)"],
-            y=df["Q_in (L/s)"],
-            line=dict(color="#4caf50", width=2),
-            name="Q_in",
-            hovertemplate="Q_in = %{y:.4f} L/s<extra></extra>",
-        ), row=2, col=1)
-        fig.add_trace(go.Scatter(
-            x=df["Waktu (menit)"],
-            y=df["Q_out (L/s)"],
-            line=dict(color="#1565c0", width=2, dash="dash"),
-            name="Q_out",
-            hovertemplate="Q_out = %{y:.4f} L/s<extra></extra>",
-        ), row=2, col=1)
-
-    fig.update_layout(
-        title=dict(text=title, font=dict(size=15, color="#0d47a1"), x=0.01),
-        plot_bgcolor=PLOT_BG,
-        paper_bgcolor=PAPER_BG,
-        legend=dict(orientation="h", y=1.04, x=0.5, xanchor="center",
-                    bgcolor="rgba(255,255,255,0.6)", bordercolor="rgba(66,165,245,0.3)"),
-        hovermode="x unified",
-        height=480 if show_qio else 360,
-        margin=dict(l=50, r=20, t=60, b=40),
-        font=dict(color="#0d47a1"),
-    )
-    fig.update_xaxes(title_text="Waktu (menit)", gridcolor=GRID_COLOR,
-                     row=2 if show_qio else 1, col=1,
-                     linecolor="rgba(66,165,245,0.3)")
-    fig.update_yaxes(title_text="Ketinggian (m)", gridcolor=GRID_COLOR,
-                     row=1, col=1, linecolor="rgba(66,165,245,0.3)")
-    if show_qio:
-        fig.update_yaxes(title_text="Laju (L/s)", gridcolor=GRID_COLOR,
-                         row=2, col=1, linecolor="rgba(66,165,245,0.3)")
-    return fig
-
-
-def plot_fill_percentage(df: pd.DataFrame) -> go.Figure:
-    fig = go.Figure()
-    pct = df["Tingkat Pengisian (%)"]
-    colors = ["#1565c0" if p < 20 else "#90caf9" if p < 60 else "#1e88e5" for p in pct]
-    fig.add_trace(go.Bar(
-        x=df["Waktu (menit)"][::max(1, len(df)//60)],
-        y=pct[::max(1, len(df)//60)],
-        marker_color=colors[::max(1, len(df)//60)],
-        marker_line=dict(color="rgba(255,255,255,0.3)", width=0.3),
-        name="Tingkat Pengisian",
-        hovertemplate="t=%{x:.1f} menit<br>%{y:.1f}% penuh<extra></extra>",
-    ))
-    fig.add_hline(y=20, line_dash="dot", line_color="#1565c0",
-                  annotation_text="⚠️ Batas Kritis (20%)",
-                  annotation_font_color="#1565c0")
-    fig.add_hline(y=80, line_dash="dot", line_color="#4caf50",
-                  annotation_text="✅ Target (80%)",
-                  annotation_font_color="#4caf50")
-    fig.update_layout(
-        title=dict(text="Tingkat Pengisian Tangki (%)", font=dict(color="#0d47a1")),
-        xaxis_title="Waktu (menit)", yaxis_title="Pengisian (%)",
-        plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-        height=320, margin=dict(l=50, r=20, t=50, b=40),
-        yaxis_range=[0, 105],
-        xaxis=dict(gridcolor=GRID_COLOR),
-        yaxis=dict(gridcolor=GRID_COLOR),
-        font=dict(color="#0d47a1"),
-    )
-    return fig
-
-
-def plot_comparison(results: dict, h_max: float) -> go.Figure:
-    fig = go.Figure()
-    palette = ["#1e88e5", "#42a5f5", "#1565c0", "#1976d2", "#90caf9"]
-    for i, (label, df) in enumerate(results.items()):
-        fig.add_trace(go.Scatter(
-            x=df["Waktu (menit)"],
-            y=df["Ketinggian Air (m)"],
-            line=dict(color=palette[i % len(palette)], width=2.2),
-            name=label,
-            hovertemplate=f"<b>{label}</b><br>t=%{{x:.1f}} mnt<br>h=%{{y:.3f}} m<extra></extra>",
-        ))
-    fig.add_hline(y=h_max, line_dash="dot", line_color="rgba(194,24,91,0.4)",
-                  annotation_text=f"H_max={h_max:.1f} m",
-                  annotation_font_color="#0d47a1")
-    fig.update_layout(
-        title=dict(text="Perbandingan Skenario Simulasi", font=dict(color="#0d47a1")),
-        xaxis_title="Waktu (menit)", yaxis_title="Ketinggian (m)",
-        plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-        hovermode="x unified", height=400,
-        legend=dict(orientation="h", y=1.06, x=0.5, xanchor="center",
-                    bgcolor="rgba(255,255,255,0.6)", bordercolor="rgba(66,165,245,0.3)"),
-        margin=dict(l=50, r=20, t=70, b=40),
-        xaxis=dict(gridcolor=GRID_COLOR),
-        yaxis=dict(gridcolor=GRID_COLOR),
-        font=dict(color="#0d47a1"),
-    )
-    return fig
-
-
-def plot_tank_3d(h_current: float, h_max: float, radius: float) -> go.Figure:
-    """Visualisasi cross-section tangki"""
-    pct = h_current / h_max * 100
-    fig = go.Figure()
-
-    fig.add_trace(go.Bar(
-        x=["Tangki"], y=[h_max],
-        marker_color="rgba(227, 242, 253, 0.6)",
-        marker_line=dict(color="rgba(66, 165, 245, 0.5)", width=2),
-        name="Kapasitas",
-        width=0.5, showlegend=True,
-        hovertemplate=f"Kapasitas: {h_max:.1f} m<extra></extra>",
-    ))
-    water_color = "#1565c0" if pct < 20 else "#90caf9" if pct < 60 else "#1e88e5"
-    fig.add_trace(go.Bar(
-        x=["Tangki"], y=[h_current],
-        marker_color=water_color,
-        marker_line=dict(color="rgba(0,0,0,0)", width=0),
-        name=f"Air Saat Ini ({pct:.1f}%)",
-        width=0.5,
-        hovertemplate=f"Ketinggian: {h_current:.2f} m ({pct:.1f}%)<extra></extra>",
-    ))
-    fig.update_layout(
-        title=dict(text=f"Status Tangki — {pct:.1f}% Penuh", font=dict(color="#0d47a1")),
-        barmode="overlay",
-        xaxis=dict(visible=False),
-        yaxis=dict(title="Ketinggian (m)", range=[0, h_max * 1.1],
-                   gridcolor=GRID_COLOR, color="#0d47a1"),
-        plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-        showlegend=True, height=320,
-        margin=dict(l=50, r=20, t=50, b=30),
-        font=dict(color="#0d47a1"),
-        legend=dict(bgcolor="rgba(255,255,255,0.6)", bordercolor="rgba(66,165,245,0.3)"),
-    )
-    return fig
-
-
-def plot_optimal_sizing(demand_m3: float, residents: int) -> go.Figure:
-    radii = np.arange(0.5, 3.1, 0.25)
-    heights = np.arange(1.0, 6.1, 0.5)
-    R, H = np.meshgrid(radii, heights)
-    V = np.pi * R**2 * H
-    days_supply = V / demand_m3 * 24
-
-    fig = go.Figure(data=go.Heatmap(
-        x=radii,
-        y=heights,
-        z=days_supply,
-        colorscale=[
-            [0.0,  "#0d47a1"],
-            [0.25, "#1565c0"],
-            [0.5,  "#42a5f5"],
-            [0.75, "#90caf9"],
-            [1.0,  "#e3f2fd"],
-        ],
-        colorbar=dict(
-            title="Jam Pasokan",
-            title_font=dict(color="#0d47a1"),   # ✅ DIPERBAIKI: titlefont → title_font
-            tickfont=dict(color="#0d47a1"),
-        ),
-        hovertemplate="Radius: %{x:.2f} m<br>Tinggi: %{y:.2f} m<br>Pasokan: %{z:.1f} jam<extra></extra>",
-    ))
-
-    fig.update_layout(
-        title=dict(
-            text=f"Peta Volume Tangki vs Pasokan Air<br><sub>Kebutuhan: {demand_m3:.0f} m³/hari | {residents} penghuni</sub>",
-            font=dict(color="#0d47a1")
-        ),
-        xaxis_title="Radius Tangki (m)",
-        yaxis_title="Tinggi Tangki (m)",
-        plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-        height=420, margin=dict(l=50, r=50, t=80, b=50),
-        font=dict(color="#0d47a1"),
-        xaxis=dict(gridcolor=GRID_COLOR),
-        yaxis=dict(gridcolor=GRID_COLOR),
-    )
-    return fig
-
-
-# ============================================================
-# 5. HELPER FUNCTIONS
-# ============================================================
-
-def metric_card(label: str, value: str, unit: str = "",
-                color: str = "blue") -> str:
-    return f"""
-    <div class="metric-card {color}">
-        <div class="label">{label}</div>
-        <div class="value">{value} <span class="unit">{unit}</span></div>
-    </div>"""
-
-
-def build_config_from_sidebar() -> TankConfig:
-    st.sidebar.markdown("## ⚙️ Parameter Tangki")
-
-    st.sidebar.markdown("**📐 Dimensi Tangki**")
-    radius = st.sidebar.slider("Radius (m)", 0.3, 3.0, 1.0, 0.1)
-    height = st.sidebar.slider("Tinggi Maksimum (m)", 1.0, 6.0, 3.0, 0.1)
-    initial_level = st.sidebar.slider("Ketinggian Awal (m)", 0.0, height, 0.0, 0.1)
-
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("**🔵 Pipa Inlet**")
-    inlet_active = st.sidebar.toggle("Aktifkan Inlet", True)
-    inlet_diam = st.sidebar.slider("Diameter Pipa Inlet (cm)", 1.0, 15.0, 5.0, 0.5) / 100
-    q_in_lps = st.sidebar.slider("Laju Aliran Masuk (L/s)", 0.1, 10.0, 2.0, 0.1)
-
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("**🔴 Pipa Outlet**")
-    outlet_active = st.sidebar.toggle("Aktifkan Outlet", True)
-    outlet_diam = st.sidebar.slider("Diameter Pipa Outlet (cm)", 0.5, 10.0, 3.0, 0.5) / 100
-    outlet_cd = st.sidebar.slider("Koefisien Debit (Cd)", 0.4, 0.9, 0.62, 0.01)
-
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("**🏠 Kebutuhan Air**")
-    residents = st.sidebar.number_input("Jumlah Penghuni", 50, 1000, 200, 50)
-    daily_demand = st.sidebar.number_input("Kebutuhan Air/Hari (m³)", 5.0, 500.0, 50.0, 5.0)
-
-    st.sidebar.markdown("---")
-    st.sidebar.markdown("**⏱️ Parameter Simulasi**")
-    sim_time = st.sidebar.slider("Durasi Simulasi (menit)", 10, 300, 120, 10)
-
-    return TankConfig(
-        radius=radius,
-        height=height,
-        initial_level=initial_level,
-        inlet_diameter=inlet_diam,
-        inlet_flow_rate=q_in_lps / 1000,
-        inlet_active=inlet_active,
-        outlet_diameter=outlet_diam,
-        outlet_cd=outlet_cd,
-        outlet_active=outlet_active,
-        daily_demand_m3=float(daily_demand),
-        residents=int(residents),
-        simulation_time=float(sim_time),
-    )
-
-
-# ============================================================
-# 6. MAIN APP
-# ============================================================
-
-def main():
-    # ── Header ──────────────────────────────────────────────
-    st.markdown("""
-    <div class="hero-box">
-        <h1>💧 Simulasi Sistem Pam Air (Water Tank)</h1>
-        <p>Pemodelan Kontinyu — Distribusi Air Asrama &nbsp;|&nbsp;
-           Modul Praktikum 4 &nbsp;|&nbsp; MODSIM 2026</p>
-    </div>
-    """, unsafe_allow_html=True)
-
-    # ── Sidebar config ───────────────────────────────────────
-    config = build_config_from_sidebar()
-    sim = WaterTankSimulator(config)
-
-    # ── Tabs utama ───────────────────────────────────────────
-    tab1, tab2, tab3, tab4, tab5, tab6 = st.tabs([
-        "🏠 Ringkasan",
-        "⬆️ Pengisian",
-        "⬇️ Pengosongan",
-        "↕️ Simultan",
-        "📊 Perbandingan",
-        "📐 Ukuran Optimal",
-    ])
-
-    # ════════════════════════════════════════════════════════
-    # TAB 1 — RINGKASAN
-    # ════════════════════════════════════════════════════════
-    with tab1:
-        st.markdown('<div class="section-header">📋 Spesifikasi Sistem</div>',
-                    unsafe_allow_html=True)
-
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            volume = config.max_volume
-            st.markdown(metric_card("Volume Maksimum", f"{volume:.2f}", "m³"), unsafe_allow_html=True)
-        with c2:
-            st.markdown(metric_card("Luas Penampang", f"{config.area:.3f}", "m²", "green"), unsafe_allow_html=True)
-        with c3:
-            q_out_full = config.outlet_cd * config.outlet_area * math.sqrt(2 * config.g * config.height) * 1000
-            st.markdown(metric_card("Q_out Maks (h penuh)", f"{q_out_full:.3f}", "L/s", "orange"), unsafe_allow_html=True)
-        with c4:
-            q_in_lps = config.inlet_flow_rate * 1000
-            st.markdown(metric_card("Q_in (konstan)", f"{q_in_lps:.3f}", "L/s"), unsafe_allow_html=True)
-
-        st.markdown("---")
-        col_l, col_r = st.columns([1, 1.4])
-
-        with col_l:
-            st.markdown('<div class="section-header">📐 Model Matematika</div>',
-                        unsafe_allow_html=True)
-            st.markdown("""
-            <div class="formula-box">
-            <b>Persamaan Diferensial Utama:</b><br><br>
-            &nbsp;&nbsp;dh/dt = (Q_in − Q_out) / A_tank<br><br>
-            <b>Hukum Torricelli (Outlet):</b><br><br>
-            &nbsp;&nbsp;Q_out = Cd · A_out · √(2·g·h)<br><br>
-            <b>Konstrain:</b><br><br>
-            &nbsp;&nbsp;0 ≤ h(t) ≤ H_max<br>
-            &nbsp;&nbsp;h(0) = h_awal
-            </div>
-            """, unsafe_allow_html=True)
-
-            st.markdown('<div class="section-header">🔢 Parameter Aktif</div>',
-                        unsafe_allow_html=True)
-            params = {
-                "Radius (r)": f"{config.radius} m",
-                "Tinggi Maks (H)": f"{config.height} m",
-                "Ketinggian Awal (h₀)": f"{config.initial_level} m",
-                "Diameter Inlet": f"{config.inlet_diameter*100:.1f} cm",
-                "Diameter Outlet": f"{config.outlet_diameter*100:.1f} cm",
-                "Koefisien Cd": f"{config.outlet_cd}",
-                "Q_in": f"{config.inlet_flow_rate*1000:.3f} L/s",
-                "Akselerasi Gravitasi": "9.81 m/s²",
-            }
-            for k, v in params.items():
-                st.markdown(f"- **{k}:** `{v}`")
-
-        with col_r:
-            st.markdown('<div class="section-header">🪣 Status Tangki Saat Ini</div>',
-                        unsafe_allow_html=True)
-            h_init = config.initial_level
-            fig_tank = plot_tank_3d(h_init, config.height, config.radius)
-            st.plotly_chart(fig_tank, use_container_width=True)
-
-            pct_init = h_init / config.height * 100
-            if pct_init < 20:
-                st.markdown('<div class="warn-box">⚠️ <b>Peringatan:</b> Level air di bawah 20% — segera aktifkan inlet!</div>', unsafe_allow_html=True)
-            elif pct_init > 90:
-                st.markdown('<div class="info-box">💡 <b>Info:</b> Tangki hampir penuh (>90%). Pertimbangkan membatasi inlet.</div>', unsafe_allow_html=True)
-            else:
-                st.markdown(f'<div class="info-box">✅ <b>Status Normal:</b> Level air {pct_init:.1f}% dari kapasitas.</div>', unsafe_allow_html=True)
-
-            st.markdown('<div class="section-header">🏠 Analisis Kebutuhan</div>',
-                        unsafe_allow_html=True)
-            liters_per_person = config.daily_demand_m3 * 1000 / max(config.residents, 1)
-            coverage_hours = config.max_volume / max(config.daily_demand_m3, 0.001) * 24
-            co1, co2 = st.columns(2)
-            with co1:
-                st.metric("Kebutuhan/Orang", f"{liters_per_person:.0f} L/hari")
-                st.metric("Kapasitas Total", f"{config.max_volume*1000:.0f} L")
-            with co2:
-                st.metric("Durasi Pasokan", f"{coverage_hours:.1f} jam")
-                st.metric("Penghuni", f"{config.residents} orang")
-
-
-    # ════════════════════════════════════════════════════════
-    # TAB 2 — PENGISIAN
-    # ════════════════════════════════════════════════════════
-    with tab2:
-        st.markdown('<div class="section-header">⬆️ Simulasi Pengisian Tangki (Inlet Only)</div>',
-                    unsafe_allow_html=True)
-        st.markdown("""
-        <div class="info-box">
-        📌 Pada skenario ini, <b>hanya inlet yang aktif</b> (outlet ditutup).
-        Air masuk dengan laju konstan Q_in. Tangki terisi dari h₀ hingga H_max.
-        </div>
-        """, unsafe_allow_html=True)
-
-        with st.spinner("Menjalankan simulasi pengisian..."):
-            df_fill = sim.run(inlet_on=True, outlet_on=False)
-
-        full_rows = df_fill[df_fill["Ketinggian Air (m)"] >= config.height * 0.999]
-        t_full = float(full_rows["Waktu (menit)"].iloc[0]) if not full_rows.empty else None
-
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            val = f"{t_full:.1f}" if t_full else ">"+ str(config.simulation_time)
-            st.markdown(metric_card("⏱️ Waktu Penuh", val, "menit"), unsafe_allow_html=True)
-        with c2:
-            total_vol = config.inlet_flow_rate * (t_full or config.simulation_time) * 60 * 1000
-            st.markdown(metric_card("💧 Volume Diisi", f"{total_vol:.0f}", "Liter", "green"), unsafe_allow_html=True)
-        with c3:
-            q_in_lps = config.inlet_flow_rate * 1000
-            st.markdown(metric_card("🚿 Laju Q_in", f"{q_in_lps:.3f}", "L/s", "orange"), unsafe_allow_html=True)
-        with c4:
-            h_final = float(df_fill["Ketinggian Air (m)"].iloc[-1])
-            st.markdown(metric_card("📏 Ketinggian Akhir", f"{h_final:.2f}", "m"), unsafe_allow_html=True)
-
-        st.plotly_chart(
-            plot_height_profile(df_fill, "Profil Pengisian Tangki", config.height, show_qio=False),
-            use_container_width=True
-        )
-        st.plotly_chart(plot_fill_percentage(df_fill), use_container_width=True)
-
-        with st.expander("📐 Detail Model Matematika Pengisian"):
-            st.markdown(f"""
-            **Persamaan untuk Pengisian (outlet tertutup):**
-
-            $$\\frac{{dh}}{{dt}} = \\frac{{Q_{{in}}}}{{A_{{tank}}}}$$
-
-            **Solusi Analitik:**
-
-            $$h(t) = h_0 + \\frac{{Q_{{in}}}}{{A_{{tank}}}} \\cdot t$$
-
-            **Nilai parameter:**
-            - $Q_{{in}}$ = {config.inlet_flow_rate*1000:.4f} L/s = {config.inlet_flow_rate:.6f} m³/s
-            - $A_{{tank}} = \\pi r^2$ = {config.area:.4f} m²
-            - $\\frac{{dh}}{{dt}}$ = {config.inlet_flow_rate/config.area*100:.4f} cm/s
-            - Waktu teoritis penuh = $\\frac{{H_{{max}} - h_0}}{{dh/dt}}$ = {(config.height - config.initial_level) / (config.inlet_flow_rate / config.area) / 60:.2f} menit
-            """)
-
-        with st.expander("📋 Tampilkan Data Simulasi"):
-            st.dataframe(df_fill.style.format({
-                "Waktu (menit)": "{:.1f}",
-                "Ketinggian Air (m)": "{:.4f}",
-                "Volume Air (m³)": "{:.4f}",
-                "Volume Air (L)": "{:.1f}",
-                "Tingkat Pengisian (%)": "{:.2f}",
-                "Q_in (L/s)": "{:.4f}",
-            }), use_container_width=True, height=300)
-            csv = df_fill.to_csv(index=False)
-            st.download_button("📥 Download CSV", csv, "simulasi_pengisian.csv", "text/csv")
-
-
-    # ════════════════════════════════════════════════════════
-    # TAB 3 — PENGOSONGAN
-    # ════════════════════════════════════════════════════════
-    with tab3:
-        st.markdown('<div class="section-header">⬇️ Simulasi Pengosongan Tangki (Outlet Only)</div>',
-                    unsafe_allow_html=True)
-        st.markdown("""
-        <div class="info-box">
-        📌 Pada skenario ini, <b>hanya outlet yang aktif</b> (inlet ditutup).
-        Air mengalir keluar mengikuti <b>Hukum Torricelli</b>: laju aliran berkurang
-        seiring turunnya ketinggian air.
-        </div>
-        """, unsafe_allow_html=True)
-
-        cfg_empty = TankConfig(
-            radius=config.radius, height=config.height,
-            initial_level=config.height,
-            outlet_diameter=config.outlet_diameter,
-            outlet_cd=config.outlet_cd,
-            inlet_flow_rate=config.inlet_flow_rate,
-            simulation_time=config.simulation_time,
-        )
-        sim_empty = WaterTankSimulator(cfg_empty)
-        with st.spinner("Menjalankan simulasi pengosongan..."):
-            df_empty = sim_empty.run(inlet_on=False, outlet_on=True)
-
-        empty_rows = df_empty[df_empty["Ketinggian Air (m)"] <= config.height * 0.001]
-        t_empty = float(empty_rows["Waktu (menit)"].iloc[0]) if not empty_rows.empty else None
-
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            val = f"{t_empty:.1f}" if t_empty else ">" + str(config.simulation_time)
-            st.markdown(metric_card("⏱️ Waktu Kosong", val, "menit", "red"), unsafe_allow_html=True)
-        with c2:
-            q_out_max = config.outlet_cd * config.outlet_area * math.sqrt(2 * config.g * config.height) * 1000
-            st.markdown(metric_card("🌊 Q_out Maks", f"{q_out_max:.3f}", "L/s", "orange"), unsafe_allow_html=True)
-        with c3:
-            h_final_e = float(df_empty["Ketinggian Air (m)"].iloc[-1])
-            st.markdown(metric_card("📏 Ketinggian Akhir", f"{h_final_e:.4f}", "m"), unsafe_allow_html=True)
-        with c4:
-            v_drained = (config.height - h_final_e) * config.area * 1000
-            st.markdown(metric_card("💧 Volume Terkuras", f"{v_drained:.0f}", "Liter", "green"), unsafe_allow_html=True)
-
-        st.plotly_chart(
-            plot_height_profile(df_empty, "Profil Pengosongan Tangki (Hukum Torricelli)", config.height),
-            use_container_width=True
-        )
-        st.plotly_chart(plot_fill_percentage(df_empty), use_container_width=True)
-
-        with st.expander("📐 Detail Model Matematika Pengosongan"):
-            q0 = config.outlet_cd * config.outlet_area * math.sqrt(2 * config.g * config.height)
-            k = config.outlet_cd * config.outlet_area * math.sqrt(2 * config.g) / config.area
-            t_theory = 2 * config.height / (k * math.sqrt(config.height)) / 60 if config.height > 0 else 0
-            st.markdown(f"""
-            **Hukum Torricelli:**
-
-            $$Q_{{out}} = C_d \\cdot A_{{out}} \\cdot \\sqrt{{2 g h}}$$
-
-            **Persamaan ODE:**
-
-            $$\\frac{{dh}}{{dt}} = -\\frac{{C_d \\cdot A_{{out}}}}{{A_{{tank}}}} \\cdot \\sqrt{{2 g h}}$$
-
-            **Solusi Analitik:**
-
-            $$h(t) = \\left(\\sqrt{{h_0}} - \\frac{{k}}{{2}} t\\right)^2, \\quad k = \\frac{{C_d A_{{out}} \\sqrt{{2g}}}}{{A_{{tank}}}}$$
-
-            **Nilai parameter:**
-            - $C_d$ = {config.outlet_cd}
-            - $A_{{out}}$ = {config.outlet_area*10000:.4f} cm²
-            - $A_{{tank}}$ = {config.area:.4f} m²
-            - $Q_{{out,max}}$ (saat penuh) = {q0*1000:.4f} L/s
-            - Waktu teoritis kosong ≈ {t_theory:.2f} menit
-            """)
-
-        with st.expander("📋 Tampilkan Data Simulasi"):
-            st.dataframe(df_empty.style.format({col: "{:.4f}" for col in df_empty.columns}),
-                         use_container_width=True, height=300)
-            csv = df_empty.to_csv(index=False)
-            st.download_button("📥 Download CSV", csv, "simulasi_pengosongan.csv", "text/csv")
-
-
-    # ════════════════════════════════════════════════════════
-    # TAB 4 — SIMULTAN
-    # ════════════════════════════════════════════════════════
-    with tab4:
-        st.markdown('<div class="section-header">↕️ Simulasi Pengisian + Pengosongan Bersamaan</div>',
-                    unsafe_allow_html=True)
-        st.markdown("""
-        <div class="info-box">
-        📌 Skenario <b>realistis</b>: inlet dan outlet aktif bersamaan.
-        Ketinggian air bergantung pada keseimbangan antara Q_in dan Q_out(h).
-        Sistem akan menuju <b>keadaan tunak (steady state)</b> jika Q_in = Q_out.
-        </div>
-        """, unsafe_allow_html=True)
-
-        with st.spinner("Menjalankan simulasi simultan..."):
-            df_sim = sim.run(inlet_on=config.inlet_active, outlet_on=config.outlet_active)
-
-        h_ss = (config.inlet_flow_rate / (config.outlet_cd * config.outlet_area))**2 / (2 * config.g)
-        h_ss = min(h_ss, config.height)
-        h_final_sim = float(df_sim["Ketinggian Air (m)"].iloc[-1])
-
-        c1, c2, c3, c4 = st.columns(4)
-        with c1:
-            st.markdown(metric_card("📏 h Steady State", f"{h_ss:.3f}", "m"), unsafe_allow_html=True)
-        with c2:
-            pct_ss = h_ss / config.height * 100
-            col = "green" if pct_ss >= 30 else "red"
-            st.markdown(metric_card("📊 Pengisian SS", f"{pct_ss:.1f}", "%", col), unsafe_allow_html=True)
-        with c3:
-            q_ss = config.outlet_cd * config.outlet_area * math.sqrt(2 * config.g * h_ss) * 1000
-            st.markdown(metric_card("⚖️ Q (Seimbang)", f"{q_ss:.3f}", "L/s", "orange"), unsafe_allow_html=True)
-        with c4:
-            st.markdown(metric_card("📏 h Akhir Sim.", f"{h_final_sim:.3f}", "m"), unsafe_allow_html=True)
-
-        st.plotly_chart(
-            plot_height_profile(df_sim, "Profil Simulasi Simultan (Inlet + Outlet)", config.height),
-            use_container_width=True
-        )
-
-        st.markdown('<div class="section-header">⚖️ Analisis Keseimbangan</div>',
-                    unsafe_allow_html=True)
-        col_l, col_r = st.columns(2)
-        with col_l:
-            h_range = np.linspace(0, config.height, 200)
-            q_out_range = config.outlet_cd * config.outlet_area * np.sqrt(2 * config.g * h_range) * 1000
-            q_in_line = np.full_like(h_range, config.inlet_flow_rate * 1000)
-
-            fig_eq = go.Figure()
-            fig_eq.add_trace(go.Scatter(x=h_range, y=q_out_range,
-                             line=dict(color="#1565c0", width=2),
-                             name="Q_out(h) — Torricelli"))
-            fig_eq.add_trace(go.Scatter(x=h_range, y=q_in_line,
-                             line=dict(color="#4caf50", width=2, dash="dash"),
-                             name="Q_in (konstan)"))
-            fig_eq.add_vline(x=h_ss, line_dash="dot", line_color="#90caf9",
-                             annotation_text=f"h_ss={h_ss:.3f}m",
-                             annotation_font_color="#0d47a1")
-            fig_eq.update_layout(
-                title=dict(text="Kurva Keseimbangan Q_in = Q_out", font=dict(color="#0d47a1")),
-                xaxis_title="Ketinggian h (m)", yaxis_title="Laju Aliran (L/s)",
-                plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-                height=320, margin=dict(l=50, r=20, t=50, b=40),
-                xaxis=dict(gridcolor=GRID_COLOR),
-                yaxis=dict(gridcolor=GRID_COLOR),
-                font=dict(color="#0d47a1"),
-                legend=dict(bgcolor="rgba(255,255,255,0.6)"),
-            )
-            st.plotly_chart(fig_eq, use_container_width=True)
-
-        with col_r:
-            st.markdown("**🧮 Analisis Steady State:**")
-            st.markdown(f"""
-            Kondisi steady state tercapai ketika:
-
-            $$Q_{{in}} = Q_{{out}}$$
-
-            $$Q_{{in}} = C_d \\cdot A_{{out}} \\cdot \\sqrt{{2 g h_{{ss}}}}$$
-
-            $$h_{{ss}} = \\frac{{1}}{{2g}} \\left(\\frac{{Q_{{in}}}}{{C_d \\cdot A_{{out}}}}\\right)^2$$
-
-            | Parameter | Nilai |
-            |-----------|-------|
-            | Q_in | {config.inlet_flow_rate*1000:.4f} L/s |
-            | Cd | {config.outlet_cd} |
-            | A_out | {config.outlet_area*10000:.4f} cm² |
-            | **h_ss** | **{h_ss:.4f} m** |
-            | **% Kapasitas** | **{h_ss/config.height*100:.1f}%** |
-            """)
-            if h_ss >= config.height:
-                st.markdown('<div class="warn-box">⚠️ Q_in > Q_out(H_max): tangki akan PENUH! Kurangi Q_in atau perbesar outlet.</div>', unsafe_allow_html=True)
-            elif h_ss < 0.05 * config.height:
-                st.markdown('<div class="warn-box">⚠️ h_ss sangat rendah: Q_out > Q_in. Pertimbangkan memperbesar inlet.</div>', unsafe_allow_html=True)
-
-        with st.expander("📋 Tampilkan Data Simulasi"):
-            st.dataframe(df_sim.style.format({col: "{:.4f}" for col in df_sim.columns}),
-                         use_container_width=True, height=300)
-            csv = df_sim.to_csv(index=False)
-            st.download_button("📥 Download CSV", csv, "simulasi_simultan.csv", "text/csv")
-
-
-    # ════════════════════════════════════════════════════════
-    # TAB 5 — PERBANDINGAN SKENARIO
-    # ════════════════════════════════════════════════════════
-    with tab5:
-        st.markdown('<div class="section-header">📊 Perbandingan Multi-Skenario</div>',
-                    unsafe_allow_html=True)
-        st.markdown('<div class="info-box">📌 Bandingkan berbagai kombinasi Q_in untuk melihat efeknya terhadap profil ketinggian.</div>', unsafe_allow_html=True)
-
-        q_base = config.inlet_flow_rate * 1000
-        q_options = {
-            f"Q_in = {q_base*0.5:.2f} L/s (50%)" : q_base * 0.5 / 1000,
-            f"Q_in = {q_base:.2f} L/s (100%)"    : q_base / 1000,
-            f"Q_in = {q_base*1.5:.2f} L/s (150%)": q_base * 1.5 / 1000,
-            f"Q_in = {q_base*2.0:.2f} L/s (200%)": q_base * 2.0 / 1000,
+        
+
+        # Store results
+
+        self.time_history = solution.t / 60.0  # Convert to minutes
+
+        self.temperature_history = solution.y[0]
+
+        self.water_history = solution.y[1] / self.config.water_mass * 100.0
+
+        self.gelatinization_history = solution.y[2] * 100.0
+
+        
+
+        # Calculate metrics
+
+        self.results = self._calculate_metrics()
+
+        
+
+        return self.results
+
+    
+
+    def _calculate_metrics(self) -> Dict:
+
+        """Hitung metrik kualitas memasak"""
+
+        if self.time_history is None:
+
+            raise ValueError("Jalankan simulasi terlebih dahulu")
+
+        
+
+        metrics = {
+
+            # Time metrics
+
+            'time_to_boiling': self._get_time_to_temperature(self.config.boiling_temp),
+
+            'time_to_target': self._get_time_to_temperature(self.config.target_temp),
+
+            'time_full_gelatinization': self._get_time_to_gelatinization(95.0),
+
+            
+
+            # Temperature metrics
+
+            'max_temperature': np.max(self.temperature_history),
+
+            'avg_temperature': np.mean(self.temperature_history),
+
+            'final_temperature': self.temperature_history[-1],
+
+            
+
+            # Quality metrics
+
+            'final_gelatinization': self.gelatinization_history[-1],
+
+            'final_water_content': self.water_history[-1],
+
+            'max_water_loss': 100.0 - np.min(self.water_history),
+
+            
+
+            # Energy metrics
+
+            'energy_consumption': self._calculate_energy_consumption(),
+
+            'cooking_efficiency': self._calculate_efficiency()
+
         }
 
-        selected = st.multiselect(
-            "Pilih skenario untuk dibandingkan:",
-            list(q_options.keys()),
-            default=list(q_options.keys()),
+        
+
+        return metrics
+
+    
+
+    def _get_time_to_temperature(self, target_temp: float) -> Optional[float]:
+
+        """Waktu untuk mencapai suhu tertentu"""
+
+        indices = np.where(self.temperature_history >= target_temp)[0]
+
+        if len(indices) > 0:
+
+            return self.time_history[indices[0]]
+
+        return None
+
+    
+
+    def _get_time_to_gelatinization(self, target_gel: float) -> Optional[float]:
+
+        """Waktu untuk mencapai tingkat gelatinisasi tertentu"""
+
+        indices = np.where(self.gelatinization_history >= target_gel)[0]
+
+        if len(indices) > 0:
+
+            return self.time_history[indices[0]]
+
+        return None
+
+    
+
+    def _calculate_energy_consumption(self) -> float:
+
+        """Hitung konsumsi energi total"""
+
+        cooking_time = self.time_history[-1] * 60.0  # seconds
+
+        energy = self.config.burner_power * cooking_time / 3600000.0  # kWh
+
+        return energy
+
+    
+
+    def _calculate_efficiency(self) -> float:
+
+        """Hitung efisiensi memasak"""
+
+        # Heat required to cook rice (theoretical minimum)
+
+        heat_required = (self.config.total_mass * self.physics.calculate_effective_heat_capacity() *
+
+                        (self.config.target_temp - self.config.initial_temp))
+
+        
+
+        # Actual energy used
+
+        energy_used = self._calculate_energy_consumption() * 3600000.0  # Joules
+
+        
+
+        if energy_used > 0:
+
+            return min(heat_required / energy_used * 100.0, 100.0)
+
+        return 0.0
+
+
+# ====================
+
+# 5. VISUALISASI dengan PLOTLY
+
+# ====================
+
+
+class PlotlyVisualization:
+
+    """Kelas untuk visualisasi hasil simulasi dengan Plotly"""
+
+    
+
+    @staticmethod
+
+    def plot_temperature_profile(simulator: RiceCookingSimulator):
+
+        """Plot profil suhu"""
+
+        fig = go.Figure()
+
+        
+
+        time = simulator.time_history
+
+        temp = simulator.temperature_history
+
+        config = simulator.config
+
+        
+
+        # Tambah garis suhu
+
+        fig.add_trace(go.Scatter(
+
+            x=time, 
+
+            y=temp,
+
+            mode='lines',
+
+            name='Suhu Nasi',
+
+            line=dict(color='blue', width=3),
+
+            hovertemplate='Waktu: %{x:.1f} menit<br>Suhu: %{y:.1f}°C<extra></extra>'
+
+        ))
+
+        
+
+        # Tambah garis referensi
+
+        fig.add_hline(y=config.target_temp, line_dash="dash", 
+
+                     line_color="red", opacity=0.7,
+
+                     annotation_text=f"Target ({config.target_temp}°C)")
+
+        
+
+        fig.add_hline(y=config.boiling_temp, line_dash="dash", 
+
+                     line_color="green", opacity=0.7,
+
+                     annotation_text=f"Titik Didih ({config.boiling_temp}°C)")
+
+        
+
+        fig.add_hline(y=config.gelatinization_start, line_dash="dot", 
+
+                     line_color="orange", opacity=0.6,
+
+                     annotation_text="Mulai Gelatinisasi")
+
+        
+
+        fig.add_hline(y=config.gelatinization_end, line_dash="dot", 
+
+                     line_color="orange", opacity=0.6,
+
+                     annotation_text="Akhir Gelatinisasi")
+
+        
+
+        # Tambah zona gelatinisasi
+
+        fig.add_hrect(y0=config.gelatinization_start, y1=config.gelatinization_end,
+
+                     fillcolor="orange", opacity=0.1, line_width=0,
+
+                     annotation_text="Zona Gelatinisasi Optimal")
+
+        
+
+        # Update layout
+
+        fig.update_layout(
+
+            title=dict(
+
+                text='Profil Suhu Selama Memasak',
+
+                font=dict(size=20, family="Arial, sans-serif", color="darkblue")
+
+            ),
+
+            xaxis_title="Waktu (menit)",
+
+            yaxis_title="Suhu (°C)",
+
+            hovermode="x unified",
+
+            showlegend=True,
+
+            height=500,
+
+            template="plotly_white"
+
         )
 
-        if selected:
-            results = {}
-            with st.spinner("Menjalankan semua skenario..."):
-                for label in selected:
-                    q_val = q_options[label]
-                    df_s = sim.run(inlet_on=True, outlet_on=True, q_in_override=q_val)
-                    results[label] = df_s
+        
 
-            st.plotly_chart(plot_comparison(results, config.height), use_container_width=True)
+        return fig
 
-            summary_rows = []
-            for label, df_s in results.items():
-                h_f = float(df_s["Ketinggian Air (m)"].iloc[-1])
-                q_val = q_options[label]
-                h_ss_s = min((q_val / (config.outlet_cd * config.outlet_area))**2 / (2*config.g), config.height)
-                summary_rows.append({
-                    "Skenario": label,
-                    "h Akhir (m)": f"{h_f:.3f}",
-                    "h Steady State (m)": f"{h_ss_s:.3f}",
-                    "% Kapasitas Akhir": f"{h_f/config.height*100:.1f}%",
-                })
-            st.dataframe(pd.DataFrame(summary_rows), use_container_width=True, hide_index=True)
-        else:
-            st.info("Pilih minimal satu skenario untuk ditampilkan.")
+    
 
+    @staticmethod
 
-    # ════════════════════════════════════════════════════════
-    # TAB 6 — UKURAN OPTIMAL
-    # ════════════════════════════════════════════════════════
-    with tab6:
-        st.markdown('<div class="section-header">📐 Penentuan Ukuran Pam Optimal</div>',
-                    unsafe_allow_html=True)
-        st.markdown("""
-        <div class="info-box">
-        📌 Tentukan ukuran tangki optimal berdasarkan kebutuhan air harian dan jumlah penghuni.
-        Target: tangki harus mampu memasok air selama <b>minimal 6–24 jam</b> tanpa pengisian ulang.
-        </div>
-        """, unsafe_allow_html=True)
+    def plot_quality_metrics(simulator: RiceCookingSimulator):
 
-        col_l, col_r = st.columns([1, 1.2])
-        with col_l:
-            st.markdown("**🎯 Parameter Kebutuhan**")
-            target_hours = st.slider("Target Durasi Pasokan (jam)", 4, 48, 12, 2)
-            per_person_liter = st.slider("Konsumsi per Orang (L/hari)", 50, 300, 150, 10)
-            safety_factor = st.slider("Faktor Keamanan", 1.0, 2.0, 1.2, 0.1)
+        """Plot metrik kualitas dalam subplot"""
 
-            demand_calc = config.residents * per_person_liter / 1000
-            required_vol = demand_calc / 24 * target_hours * safety_factor
+        fig = make_subplots(
 
-            st.markdown("---")
-            st.markdown("**📊 Hasil Perhitungan:**")
-            st.metric("Kebutuhan Air/Hari", f"{demand_calc:.1f} m³")
-            st.metric("Volume Minimum Diperlukan", f"{required_vol:.2f} m³")
-            st.metric("Volume = Liter", f"{required_vol*1000:.0f} L")
+            rows=2, cols=2,
 
-            r_rec = math.sqrt(required_vol / (math.pi * 3.0))
-            st.markdown("---")
-            st.markdown(f"""
-            **💡 Rekomendasi Dimensi (H=3m):**
-            - Radius ≥ **{r_rec:.2f} m**
-            - Diameter ≥ **{r_rec*2:.2f} m**
-            - Volume = **{math.pi*r_rec**2*3:.2f} m³**
-            """)
+            subplot_titles=('Proses Gelatinisasi Pati', 
 
-        with col_r:
-            st.plotly_chart(
-                plot_optimal_sizing(demand_calc, config.residents),
-                use_container_width=True
+                          'Perubahan Kandungan Air',
+
+                          'Diagram Fase Memasak', 
+
+                          'Akumulasi Konsumsi Energi'),
+
+            vertical_spacing=0.15,
+
+            horizontal_spacing=0.1
+
+        )
+
+        
+
+        time = simulator.time_history
+
+        
+
+        # Plot 1: Gelatinization progress
+
+        fig.add_trace(
+
+            go.Scatter(
+
+                x=time, 
+
+                y=simulator.gelatinization_history,
+
+                mode='lines',
+
+                name='Gelatinisasi',
+
+                line=dict(color='green', width=2.5),
+
+                hovertemplate='Waktu: %{x:.1f} menit<br>Gelatinisasi: %{y:.1f}%<extra></extra>'
+
+            ),
+
+            row=1, col=1
+
+        )
+
+        fig.add_hline(y=95, line_dash="dash", line_color="red", opacity=0.7,
+
+                     annotation_text="95% (Matang)", row=1, col=1)
+
+        
+
+        # Plot 2: Water content
+
+        fig.add_trace(
+
+            go.Scatter(
+
+                x=time, 
+
+                y=simulator.water_history,
+
+                mode='lines',
+
+                name='Kandungan Air',
+
+                line=dict(color='purple', width=2.5),
+
+                hovertemplate='Waktu: %{x:.1f} menit<br>Air: %{y:.1f}%<extra></extra>'
+
+            ),
+
+            row=1, col=2
+
+        )
+
+        fig.add_hline(y=50, line_dash="dash", line_color="red", opacity=0.7,
+
+                     annotation_text="Batas Minimal 50%", row=1, col=2)
+
+        
+
+        # Plot 3: Phase diagram
+
+        PlotlyVisualization._plot_phase_diagram(simulator, fig, row=2, col=1)
+
+        
+
+        # Plot 4: Energy accumulation
+
+        PlotlyVisualization._plot_energy_accumulation(simulator, fig, row=2, col=2)
+
+        
+
+        # Update layout
+
+        fig.update_layout(
+
+            height=800,
+
+            showlegend=True,
+
+            hovermode="x unified",
+
+            template="plotly_white"
+
+        )
+
+        
+
+        # Update axis labels
+
+        fig.update_xaxes(title_text="Waktu (menit)", row=2, col=1)
+
+        fig.update_xaxes(title_text="Waktu (menit)", row=2, col=2)
+
+        fig.update_yaxes(title_text="Gelatinisasi (%)", row=1, col=1)
+
+        fig.update_yaxes(title_text="Kandungan Air (%)", row=1, col=2)
+
+        fig.update_yaxes(title_text="Intensitas Proses", row=2, col=1)
+
+        fig.update_yaxes(title_text="Energi (kWh)", row=2, col=2)
+
+        
+
+        return fig
+
+    
+
+    @staticmethod
+
+    def _plot_phase_diagram(simulator: RiceCookingSimulator, fig, row, col):
+
+        """Plot diagram fase proses"""
+
+        time = simulator.time_history
+
+        temp = simulator.temperature_history
+
+        config = simulator.config
+
+        
+
+        # Define phases
+
+        phases = []
+
+        for T in temp:
+
+            if T < config.gelatinization_start:
+
+                phases.append(0)  # Pemanasan awal
+
+            elif T < config.gelatinization_end:
+
+                phases.append(1)  # Gelatinisasi
+
+            elif T < config.boiling_temp:
+
+                phases.append(2)  # Pemanasan lanjut
+
+            elif T >= config.boiling_temp:
+
+                phases.append(3)  # Pendidihan
+
+            else:
+
+                phases.append(4)  # Pendinginan
+
+        
+
+        # Color mapping
+
+        phase_colors = ['lightblue', 'lightgreen', 'yellow', 'orange', 'red']
+
+        phase_names = ['Pemanasan Awal', 'Gelatinisasi', 'Pemanasan Lanjut', 
+
+                      'Pendidihan', 'Pematangan']
+
+        
+
+        # Create a trace for each phase
+
+        current_phase = phases[0]
+
+        start_idx = 0
+
+        
+
+        for i, phase in enumerate(phases[1:], 1):
+
+            if phase != current_phase or i == len(phases) - 1:
+
+                # Add filled area for this phase
+
+                fig.add_trace(
+
+                    go.Scatter(
+
+                        x=[time[start_idx], time[i-1], time[i-1], time[start_idx]],
+
+                        y=[0, 0, 100, 100],
+
+                        fill='toself',
+
+                        fillcolor=phase_colors[current_phase],
+
+                        opacity=0.4,
+
+                        line=dict(width=0),
+
+                        name=phase_names[current_phase],
+
+                        showlegend=False,
+
+                        hoverinfo='text',
+
+                        text=f'{phase_names[current_phase]}<br>{time[start_idx]:.1f} - {time[i-1]:.1f} menit'
+
+                    ),
+
+                    row=row, col=col
+
+                )
+
+                
+
+                # Add phase label
+
+                mid_time = (time[start_idx] + time[i-1]) / 2
+
+                fig.add_annotation(
+
+                    x=mid_time,
+
+                    y=50,
+
+                    text=phase_names[current_phase],
+
+                    showarrow=False,
+
+                    textangle=90,
+
+                    font=dict(size=10, color='black'),
+
+                    row=row, col=col
+
+                )
+
+                
+
+                current_phase = phase
+
+                start_idx = i
+
+    
+
+    @staticmethod
+
+    def _plot_energy_accumulation(simulator: RiceCookingSimulator, fig, row, col):
+
+        """Plot akumulasi energi"""
+
+        time = simulator.time_history
+
+        temp = simulator.temperature_history
+
+        config = simulator.config
+
+        
+
+        # Calculate cumulative energy
+
+        energy = np.zeros_like(time)
+
+        for i in range(1, len(time)):
+
+            dt = (time[i] - time[i-1]) * 60  # seconds
+
+            if temp[i] < config.target_temp:
+
+                energy[i] = energy[i-1] + config.burner_power * dt / 3600000  # kWh
+
+            else:
+
+                energy[i] = energy[i-1]
+
+        
+
+        fig.add_trace(
+
+            go.Scatter(
+
+                x=time, 
+
+                y=energy,
+
+                mode='lines',
+
+                name='Energi Kumulatif',
+
+                line=dict(color='blue', width=2),
+
+                hovertemplate='Waktu: %{x:.1f} menit<br>Energi: %{y:.3f} kWh<extra></extra>'
+
+            ),
+
+            row=row, col=col
+
+        )
+
+        
+
+        # Add efficiency annotation
+
+        efficiency = simulator.results['cooking_efficiency']
+
+        fig.add_annotation(
+
+            x=0.05,
+
+            y=0.95,
+
+            xref='paper',
+
+            yref='paper',
+
+            text=f'Efisiensi: {efficiency:.1f}%',
+
+            showarrow=False,
+
+            bgcolor='wheat',
+
+            opacity=0.7,
+
+            row=row, col=col
+
+        )
+
+    
+
+    @staticmethod
+
+    def plot_comparison_chart(simulators: List[RiceCookingSimulator], 
+
+                             labels: List[str]):
+
+        """Plot perbandingan beberapa simulasi"""
+
+        fig = make_subplots(
+
+            rows=2, cols=2,
+
+            subplot_titles=('Perbandingan Profil Suhu', 
+
+                          'Perbandingan Proses Gelatinisasi',
+
+                          'Perbandingan Kandungan Air', 
+
+                          'Perbandingan Metrik Kinerja'),
+
+            vertical_spacing=0.15,
+
+            horizontal_spacing=0.1
+
+        )
+
+        
+
+        colors = ['#1f77b4', '#ff7f0e', '#2ca02c', '#d62728', '#9467bd', '#8c564b']
+
+        
+
+        # Plot 1: Temperature comparison
+
+        for i, sim in enumerate(simulators):
+
+            fig.add_trace(
+
+                go.Scatter(
+
+                    x=sim.time_history,
+
+                    y=sim.temperature_history,
+
+                    mode='lines',
+
+                    name=labels[i],
+
+                    line=dict(color=colors[i % len(colors)], width=2),
+
+                    hovertemplate='Waktu: %{x:.1f} menit<br>Suhu: %{y:.1f}°C<extra>'+labels[i]+'</extra>'
+
+                ),
+
+                row=1, col=1
+
             )
 
-        st.markdown("---")
-        st.markdown('<div class="section-header">📈 Sensitivitas: Volume vs Jumlah Penghuni</div>',
-                    unsafe_allow_html=True)
+        
 
-        residents_range = np.arange(50, 601, 50)
-        vol_needed = residents_range * per_person_liter / 1000 / 24 * target_hours * safety_factor
+        # Plot 2: Gelatinization comparison
 
-        fig_sens = go.Figure()
-        fig_sens.add_trace(go.Scatter(
-            x=residents_range, y=vol_needed,
-            fill='tozeroy', fillcolor="rgba(30, 136, 229, 0.12)",
-            line=dict(color="#1e88e5", width=2.5),
-            name="Volume Diperlukan",
-            hovertemplate="Penghuni: %{x}<br>Volume: %{y:.2f} m³<extra></extra>",
-        ))
-        fig_sens.add_hline(y=config.max_volume, line_dash="dash",
-                           line_color="#4caf50",
-                           annotation_text=f"Kapasitas Saat Ini: {config.max_volume:.2f} m³",
-                           annotation_font_color="#4caf50")
-        fig_sens.update_layout(
-            title=dict(text="Volume Tangki Minimum vs Jumlah Penghuni", font=dict(color="#0d47a1")),
-            xaxis_title="Jumlah Penghuni", yaxis_title="Volume (m³)",
-            plot_bgcolor=PLOT_BG, paper_bgcolor=PAPER_BG,
-            height=350, margin=dict(l=50, r=20, t=50, b=40),
-            xaxis=dict(gridcolor=GRID_COLOR),
-            yaxis=dict(gridcolor=GRID_COLOR),
-            font=dict(color="#0d47a1"),
+        for i, sim in enumerate(simulators):
+
+            fig.add_trace(
+
+                go.Scatter(
+
+                    x=sim.time_history,
+
+                    y=sim.gelatinization_history,
+
+                    mode='lines',
+
+                    name=labels[i],
+
+                    line=dict(color=colors[i % len(colors)], width=2),
+
+                    showlegend=False,
+
+                    hovertemplate='Waktu: %{x:.1f} menit<br>Gelatinisasi: %{y:.1f}%<extra>'+labels[i]+'</extra>'
+
+                ),
+
+                row=1, col=2
+
+            )
+
+        
+
+        # Plot 3: Water content comparison
+
+        for i, sim in enumerate(simulators):
+
+            fig.add_trace(
+
+                go.Scatter(
+
+                    x=sim.time_history,
+
+                    y=sim.water_history,
+
+                    mode='lines',
+
+                    name=labels[i],
+
+                    line=dict(color=colors[i % len(colors)], width=2),
+
+                    showlegend=False,
+
+                    hovertemplate='Waktu: %{x:.1f} menit<br>Air: %{y:.1f}%<extra>'+labels[i]+'</extra>'
+
+                ),
+
+                row=2, col=1
+
+            )
+
+        
+
+        # Plot 4: Metrics comparison (bar chart)
+
+        metrics = ['time_to_target', 'final_gelatinization', 
+
+                  'final_water_content', 'energy_consumption']
+
+        metric_labels = ['Waktu ke 100°C (mnt)', 'Gelatinisasi Akhir (%)',
+
+                        'Air Akhir (%)', 'Energi (kWh)']
+
+        
+
+        for i, sim in enumerate(simulators):
+
+            values = [sim.results[metric] for metric in metrics]
+
+            # Handle None values
+
+            values = [0 if v is None else v for v in values]
+
+            
+
+            fig.add_trace(
+
+                go.Bar(
+
+                    name=labels[i],
+
+                    x=metric_labels,
+
+                    y=values,
+
+                    marker_color=colors[i % len(colors)],
+
+                    opacity=0.7,
+
+                    showlegend=False,
+
+                    hovertemplate='Metrik: %{x}<br>Nilai: %{y:.2f}<extra>'+labels[i]+'</extra>'
+
+                ),
+
+                row=2, col=2
+
+            )
+
+        
+
+        # Update layout
+
+        fig.update_layout(
+
+            height=800,
+
+            showlegend=True,
+
+            barmode='group',
+
+            hovermode="closest",
+
+            template="plotly_white"
+
         )
-        st.plotly_chart(fig_sens, use_container_width=True)
 
-    # ── Footer ───────────────────────────────────────────────
-    st.markdown("---")
+        
+
+        # Update axis labels
+
+        fig.update_xaxes(title_text="Waktu (menit)", row=1, col=1)
+
+        fig.update_xaxes(title_text="Waktu (menit)", row=1, col=2)
+
+        fig.update_xaxes(title_text="Waktu (menit)", row=2, col=1)
+
+        fig.update_yaxes(title_text="Suhu (°C)", row=1, col=1)
+
+        fig.update_yaxes(title_text="Gelatinisasi (%)", row=1, col=2)
+
+        fig.update_yaxes(title_text="Kandungan Air (%)", row=2, col=1)
+
+        fig.update_yaxes(title_text="Nilai", row=2, col=2)
+
+        
+
+        return fig
+
+
+# ====================
+
+# 6. ANALISIS SENSITIVITAS
+
+# ====================
+
+
+class SensitivityAnalysis:
+
+    """Analisis sensitivitas parameter"""
+
+    
+
+    @staticmethod
+
+    def analyze_parameter_sensitivity(base_config: CookingConfig,
+
+                                     parameter_name: str,
+
+                                     values: List[float]) -> Dict:
+
+        """
+
+        Analisis sensitivitas untuk satu parameter
+
+        
+
+        Returns:
+
+            Dictionary dengan hasil untuk setiap nilai parameter
+
+        """
+
+        results = []
+
+        
+
+        for value in values:
+
+            # Create new config with modified parameter menggunakan copy()
+
+            config = base_config.copy()
+
+            config.update_parameter(parameter_name, value)
+
+            
+
+            # Run simulation
+
+            simulator = RiceCookingSimulator(config)
+
+            metrics = simulator.run_simulation()
+
+            
+
+            results.append({
+
+                'value': value,
+
+                'simulator': simulator,
+
+                'metrics': metrics
+
+            })
+
+        
+
+        return {
+
+            'parameter': parameter_name,
+
+            'results': results
+
+        }
+
+    
+
+    @staticmethod
+
+    def multi_parameter_analysis(base_config: CookingConfig,
+
+                               parameter_ranges: Dict[str, List[float]]) -> Dict:
+
+        """
+
+        Analisis sensitivitas untuk multiple parameters
+
+        """
+
+        all_results = {}
+
+        
+
+        for param_name, values in parameter_ranges.items():
+
+            st.write(f"Analisis sensitivitas untuk parameter: {param_name}")
+
+            results = SensitivityAnalysis.analyze_parameter_sensitivity(
+
+                base_config, param_name, values
+
+            )
+
+            all_results[param_name] = results
+
+        
+
+        return all_results
+
+
+# ====================
+
+# 7. APLIKASI STREAMLIT
+
+# ====================
+
+
+def create_sidebar():
+
+    """Buat sidebar untuk input parameter"""
+
+    st.sidebar.title("⚙️ Parameter")
+
+    
+
+    st.sidebar.subheader("Parameter Bahan")
+
+    rice_mass = st.sidebar.slider("Massa Beras (kg)", 1.0, 50.0, 10.0, 0.5)
+
+    water_mass = st.sidebar.slider("Massa Air (kg)", 5.0, 50.0, 15.0, 0.5)
+
+    pan_mass = st.sidebar.slider("Massa Panci (kg)", 1.0, 20.0, 5.0, 0.5)
+
+    
+
+    st.sidebar.subheader("Parameter Termal")
+
+    initial_temp = st.sidebar.slider("Suhu Awal (°C)", 0.0, 50.0, 25.0, 1.0)
+
+    target_temp = st.sidebar.slider("Suhu Target (°C)", 80.0, 120.0, 100.0, 1.0)
+
+    ambient_temp = st.sidebar.slider("Suhu Lingkungan (°C)", 10.0, 40.0, 25.0, 1.0)
+
+    
+
+    st.sidebar.subheader("Parameter Peralatan")
+
+    burner_power = st.sidebar.slider("Daya Burner (Watt)", 1000.0, 10000.0, 3000.0, 100.0)
+
+    pan_surface_area = st.sidebar.slider("Luas Permukaan Panci (m²)", 0.1, 2.0, 0.5, 0.1)
+
+    
+
+    st.sidebar.subheader("Parameter Proses")
+
+    gelatinization_start = st.sidebar.slider("Mulai Gelatinisasi (°C)", 50.0, 70.0, 60.0, 1.0)
+
+    gelatinization_end = st.sidebar.slider("Akhir Gelatinisasi (°C)", 70.0, 90.0, 80.0, 1.0)
+
+    
+
+    st.sidebar.subheader("Parameter Simulasi")
+
+    simulation_time = st.sidebar.slider("Waktu Simulasi (menit)", 10, 120, 60, 5)
+
+    
+
+    # Advanced parameters (expandable)
+
+    with st.sidebar.expander("Parameter Lanjutan"):
+
+        heating_efficiency = st.slider("Efisiensi Pemanasan", 0.1, 1.0, 0.7, 0.05)
+
+        heat_transfer_coeff = st.slider("Koef. Transfer Panas (W/m²°C)", 10.0, 200.0, 50.0, 5.0)
+
+        ambient_loss_coeff = st.slider("Koef. Kehilangan Panas (W/m²°C)", 1.0, 50.0, 10.0, 1.0)
+
+    
+
+    # Buat konfigurasi
+
+    config = CookingConfig(
+
+        rice_mass=rice_mass,
+
+        water_mass=water_mass,
+
+        pan_mass=pan_mass,
+
+        initial_temp=initial_temp,
+
+        target_temp=target_temp,
+
+        ambient_temp=ambient_temp,
+
+        boiling_temp=100.0,
+
+        gelatinization_start=gelatinization_start,
+
+        gelatinization_end=gelatinization_end,
+
+        burner_power=burner_power,
+
+        pan_surface_area=pan_surface_area,
+
+        heating_efficiency=heating_efficiency,
+
+        heat_transfer_coeff=heat_transfer_coeff,
+
+        ambient_loss_coeff=ambient_loss_coeff,
+
+        simulation_time=float(simulation_time)
+
+    )
+
+    
+
+    return config
+
+
+def display_results(simulator, results):
+
+    """Tampilkan hasil simulasi"""
+
+    col1, col2, col3, col4 = st.columns(4)
+
+    
+
+    with col1:
+
+        st.metric("Waktu ke 100°C", 
+
+                 f"{results['time_to_target']:.1f} menit" if results['time_to_target'] else "Tidak tercapai",
+
+                 delta=None)
+
+        st.metric("Suhu Maksimum", f"{results['max_temperature']:.1f}°C")
+
+    
+
+    with col2:
+
+        st.metric("Gelatinisasi Akhir", f"{results['final_gelatinization']:.1f}%")
+
+        st.metric("Kandungan Air Akhir", f"{results['final_water_content']:.1f}%")
+
+    
+
+    with col3:
+
+        st.metric("Konsumsi Energi", f"{results['energy_consumption']:.2f} kWh")
+
+        st.metric("Kehilangan Air Maks", f"{results['max_water_loss']:.1f}%")
+
+    
+
+    with col4:
+
+        st.metric("Efisiensi Memasak", f"{results['cooking_efficiency']:.1f}%")
+
+        st.metric("Suhu Rata-rata", f"{results['avg_temperature']:.1f}°C")
+
+
+def main():
+
+    """Aplikasi utama Streamlit"""
+
+    st.set_page_config(
+
+        page_title="Simulasi Memasak Nasi",
+
+        page_icon="🍚",
+
+        layout="wide",
+
+        initial_sidebar_state="expanded"
+
+    )
+
+    
+
+    # Header
+
+    st.title("🍚 Simulasi Kontinu Proses Memasak Nasi")
+
     st.markdown("""
-        <div class="footer-box">
-        💧 <b>Simulasi Pam Air — MODSIM 2026</b> &nbsp;|&nbsp;
-        Continuous Simulation with ODE (RK45) &nbsp;|&nbsp;
-        Hukum Torricelli &nbsp;|&nbsp;
-        Streamlit + Plotly
-        </div>
-    """, unsafe_allow_html=True)
+
+    Aplikasi ini mensimulasikan proses memasak nasi secara kontinu menggunakan model fisika termodinamika.
+
+    Sesuaikan parameter di sidebar dan lihat hasil simulasi secara real-time.
+
+    """)
+
+    
+
+    # Sidebar untuk input parameter
+
+    config = create_sidebar()
+
+    
+
+    # Jalankan simulasi
+
+    with st.spinner("Menjalankan simulasi..."):
+
+        simulator = RiceCookingSimulator(config)
+
+        results = simulator.run_simulation()
+
+    
+
+    # Tampilkan hasil
+
+    st.success("✅ Simulasi selesai!")
+
+    display_results(simulator, results)
+
+    
+
+    # Tab untuk visualisasi
+
+    tab1, tab2, tab3, tab4 = st.tabs(["📈 Profil Suhu", "📊 Metrik Kualitas", "🔍 Analisis Sensitivitas", "📋 Data"])
+
+    
+
+    with tab1:
+
+        st.subheader("Profil Suhu selama Memasak")
+
+        fig_temp = PlotlyVisualization.plot_temperature_profile(simulator)
+
+        st.plotly_chart(fig_temp, use_container_width=True)
+
+        
+
+        # Tampilkan fase memasak
+
+        col1, col2 = st.columns(2)
+
+        with col1:
+
+            st.subheader("Fase Memasak")
+
+            phases_info = {
+
+                "Pemanasan Awal": f"Suhu < {config.gelatinization_start}°C",
+
+                "Gelatinisasi": f"{config.gelatinization_start}°C - {config.gelatinization_end}°C",
+
+                "Pendidihan": f"Suhu ≥ {config.boiling_temp}°C",
+
+                "Pematangan": "Setelah gelatinisasi"
+
+            }
+
+            for phase, desc in phases_info.items():
+
+                st.info(f"**{phase}**: {desc}")
+
+    
+
+    with tab2:
+
+        st.subheader("Metrik Kualitas Memasak")
+
+        fig_quality = PlotlyVisualization.plot_quality_metrics(simulator)
+
+        st.plotly_chart(fig_quality, use_container_width=True)
+
+        
+
+        # Evaluasi kualitas
+
+        st.subheader("Evaluasi Kualitas")
+
+        col1, col2, col3 = st.columns(3)
+
+        
+
+        with col1:
+
+            # Normalisasi nilai gelatinisasi ke rentang 0-1
+
+            gel_score = min(results['final_gelatinization'] / 100.0, 1.0)
+
+            st.progress(gel_score, text=f"Kematangan: {results['final_gelatinization']:.1f}%")
+
+            if results['final_gelatinization'] >= 95:
+
+                st.success("✅ Nasi matang sempurna")
+
+            elif results['final_gelatinization'] >= 80:
+
+                st.warning("⚠️ Nasi cukup matang")
+
+            else:
+
+                st.error("❌ Nasi kurang matang")
+
+        
+
+        with col2:
+
+            # Normalisasi kandungan air
+
+            water_score = min(results['final_water_content'] / 100.0, 1.0)
+
+            water_score = max(water_score, 0.0)  # Pastikan tidak negatif
+
+            st.progress(water_score, text=f"Kandungan Air: {results['final_water_content']:.1f}%")
+
+            if results['final_water_content'] >= 50:
+
+                st.success("✅ Kandungan air optimal")
+
+            else:
+
+                st.warning("⚠️ Nasi terlalu kering")
+
+        
+
+        with col3:
+
+            # Normalisasi efisiensi
+
+            efficiency_score = min(results['cooking_efficiency'] / 100.0, 1.0)
+
+            efficiency_score = max(efficiency_score, 0.0)  # Pastikan tidak negatif
+
+            st.progress(efficiency_score, text=f"Efisiensi: {results['cooking_efficiency']:.1f}%")
+
+            if results['cooking_efficiency'] >= 70:
+
+                st.success("✅ Efisiensi tinggi")
+
+            elif results['cooking_efficiency'] >= 50:
+
+                st.warning("⚠️ Efisiensi sedang")
+
+            else:
+
+                st.error("❌ Efisiensi rendah")
+
+    
+
+    with tab3:
+
+        st.subheader("Analisis Sensitivitas Parameter")
+
+        
+
+        # Pilih parameter untuk analisis sensitivitas
+
+        param_options = {
+
+            "Daya Burner": "burner_power",
+
+            "Massa Air": "water_mass",
+
+            "Massa Beras": "rice_mass",
+
+            "Suhu Awal": "initial_temp"
+
+        }
+
+        
+
+        selected_param = st.selectbox(
+
+            "Pilih parameter untuk analisis sensitivitas:",
+
+            list(param_options.keys())
+
+        )
+
+        
+
+        # Buat range nilai
+
+        param_name = param_options[selected_param]
+
+        
+
+        if param_name == "burner_power":
+
+            values = [2000, 2500, 3000, 3500, 4000]
+
+        elif param_name == "water_mass":
+
+            values = [12, 13, 14, 15, 16, 17, 18]
+
+        elif param_name == "rice_mass":
+
+            values = [8, 9, 10, 11, 12]
+
+        else:  # initial_temp
+
+            values = [15, 20, 25, 30, 35]
+
+        
+
+        # Jalankan analisis
+
+        if st.button("Jalankan Analisis Sensitivitas", type="primary"):
+
+            with st.spinner(f"Menjalankan analisis untuk {selected_param}..."):
+
+                analysis = SensitivityAnalysis.analyze_parameter_sensitivity(
+
+                    config, param_name, values
+
+                )
+
+                
+
+                # Buat dataframe hasil
+
+                analysis_data = []
+
+                for result in analysis['results']:
+
+                    analysis_data.append({
+
+                        'Nilai': result['value'],
+
+                        'Waktu ke 100°C (menit)': result['metrics']['time_to_target'] or 0,
+
+                        'Gelatinisasi Akhir (%)': result['metrics']['final_gelatinization'],
+
+                        'Konsumsi Energi (kWh)': result['metrics']['energy_consumption'],
+
+                        'Efisiensi (%)': result['metrics']['cooking_efficiency']
+
+                    })
+
+                
+
+                df_analysis = pd.DataFrame(analysis_data)
+
+                
+
+                # Tampilkan tabel
+
+                st.dataframe(df_analysis.style.format({
+
+                    'Waktu ke 100°C (menit)': '{:.1f}',
+
+                    'Gelatinisasi Akhir (%)': '{:.1f}',
+
+                    'Konsumsi Energi (kWh)': '{:.3f}',
+
+                    'Efisiensi (%)': '{:.1f}'
+
+                }), use_container_width=True)
+
+                
+
+                # Buat grafik sensitivitas
+
+                fig_sens = go.Figure()
+
+                
+
+                for metric, color in [('Waktu ke 100°C (menit)', 'red'), 
+
+                                     ('Gelatinisasi Akhir (%)', 'green'),
+
+                                     ('Efisiensi (%)', 'blue')]:
+
+                    fig_sens.add_trace(go.Scatter(
+
+                        x=df_analysis['Nilai'],
+
+                        y=df_analysis[metric],
+
+                        mode='lines+markers',
+
+                        name=metric,
+
+                        line=dict(color=color, width=2),
+
+                        hovertemplate=f'{selected_param}: %{{x}}<br>{metric}: %{{y:.1f}}<extra></extra>'
+
+                    ))
+
+                
+
+                fig_sens.update_layout(
+
+                    title=f"Sensitivitas {selected_param}",
+
+                    xaxis_title=selected_param,
+
+                    yaxis_title="Nilai Metrik",
+
+                    hovermode="x unified",
+
+                    template="plotly_white",
+
+                    height=500
+
+                )
+
+                
+
+                st.plotly_chart(fig_sens, use_container_width=True)
+
+                
+
+                # Simulasi perbandingan
+
+                st.subheader("Simulasi Perbandingan Skenario")
+
+                
+
+                # Buat skenario perbandingan
+
+                scenarios = []
+
+                labels = []
+
+                
+
+                for i, result in enumerate(analysis['results']):
+
+                    scenarios.append(result['simulator'])
+
+                    labels.append(f"{selected_param} = {result['value']}")
+
+                
+
+                if len(scenarios) > 1:
+
+                    fig_comp = PlotlyVisualization.plot_comparison_chart(scenarios, labels)
+
+                    st.plotly_chart(fig_comp, use_container_width=True)
+
+    
+
+    with tab4:
+
+        st.subheader("Data Simulasi")
+
+        
+
+        # Buat dataframe dari hasil
+
+        data = {
+
+            'Waktu (menit)': simulator.time_history,
+
+            'Suhu (°C)': simulator.temperature_history,
+
+            'Gelatinisasi (%)': simulator.gelatinization_history,
+
+            'Kandungan Air (%)': simulator.water_history
+
+        }
+
+        
+
+        df = pd.DataFrame(data)
+
+        
+
+        # Tampilkan tabel
+
+        st.dataframe(df.style.format({
+
+            'Waktu (menit)': '{:.1f}',
+
+            'Suhu (°C)': '{:.1f}',
+
+            'Gelatinisasi (%)': '{:.1f}',
+
+            'Kandungan Air (%)': '{:.1f}'
+
+        }), use_container_width=True, height=400)
+
+        
+
+        # Download button
+
+        csv = df.to_csv(index=False)
+
+        st.download_button(
+
+            label="📥 Download Data sebagai CSV",
+
+            data=csv,
+
+            file_name="hasil_simulasi_memasak.csv",
+
+            mime="text/csv"
+
+        )
+
+        
+
+        # Tampilkan parameter simulasi
+
+        with st.expander("📋 Parameter Simulasi Lengkap"):
+
+            param_dict = {
+
+                "Massa Beras": f"{config.rice_mass} kg",
+
+                "Massa Air": f"{config.water_mass} kg",
+
+                "Massa Panci": f"{config.pan_mass} kg",
+
+                "Suhu Awal": f"{config.initial_temp}°C",
+
+                "Suhu Target": f"{config.target_temp}°C",
+
+                "Daya Burner": f"{config.burner_power} W",
+
+                "Luas Permukaan Panci": f"{config.pan_surface_area} m²",
+
+                "Efisiensi Pemanasan": f"{config.heating_efficiency*100:.1f}%",
+
+                "Waktu Simulasi": f"{config.simulation_time} menit"
+
+            }
+
+            
+
+            for param, value in param_dict.items():
+
+                st.write(f"**{param}:** {value}")
+
+    
+
+    # Footer
+
+    st.markdown("---")
 
 
 if __name__ == "__main__":
+
     main()
